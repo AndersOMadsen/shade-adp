@@ -1,6 +1,6 @@
 # shade-adp
 
-<img src="src/shade_adp/assets/shade.png" alt="SHADE" width="400" align="right">
+<img src="https://raw.githubusercontent.com/AndersOMadsen/shade-adp/main/src/shade_adp/assets/shade.png" alt="SHADE" width="400" align="right">
 
 SHADE estimates **anisotropic displacement parameters (ADPs) for hydrogen atoms** in
 crystal structures determined by X-ray diffraction. It combines
@@ -21,7 +21,7 @@ This package is the stand-alone successor of the SHADE web server (shade.ki.ku.d
 ## Installation
 
 ```
-pip install "shade-adp[gui] @ git+https://github.com/AndersOMadsen/shade-adp"
+pip install "shade-adp[gui]"
 ```
 
 (`[gui]` adds the graphical interface; leave it out for the command line only.) The only
@@ -152,4 +152,4 @@ python web/build.py          # in-browser version -> web/dist/ (published by Git
 
 ## Licence
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](https://github.com/AndersOMadsen/shade-adp/blob/main/LICENSE).

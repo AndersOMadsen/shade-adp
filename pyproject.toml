@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,10 +8,13 @@ dynamic = ["version"]
 description = "SHADE: anisotropic displacement parameters for hydrogen atoms from rigid-body (TLS) analysis and neutron-derived internal motions"
 readme = "README.md"
 requires-python = ">=3.10"
-license = {text = "MIT"}
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{name = "Anders Østergaard Madsen"}]
 classifiers = [
-    "License :: OSI Approved :: MIT License",
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Topic :: Scientific/Engineering :: Chemistry",
     "Topic :: Scientific/Engineering :: Physics",
@@ -23,6 +26,7 @@ dependencies = [
 [project.urls]
 Homepage = "https://github.com/AndersOMadsen/shade-adp"
 "Web app" = "https://andersomadsen.github.io/shade-adp/"
+Issues = "https://github.com/AndersOMadsen/shade-adp/issues"
 
 [project.scripts]
 shade-adp = "shade_adp.cli:main"
