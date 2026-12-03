@@ -23,7 +23,7 @@ pip install "shade-adp[gui] @ git+https://github.com/AndersOMadsen/shade-adp"
 ```
 
 (`[gui]` adds the graphical interface; leave it out for the command line only.) The only
-required dependency is numpy. Python ≥ 3.9.
+required dependency is numpy. Python ≥ 3.10.
 
 ## Command line
 

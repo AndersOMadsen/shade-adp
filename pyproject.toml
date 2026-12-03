@@ -7,7 +7,7 @@ name = "shade-adp"
 dynamic = ["version"]
 description = "SHADE: anisotropic displacement parameters for hydrogen atoms from rigid-body (TLS) analysis and neutron-derived internal motions"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = {text = "MIT"}
 authors = [{name = "Anders Østergaard Madsen"}]
 classifiers = [

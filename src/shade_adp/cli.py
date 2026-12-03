@@ -77,7 +77,10 @@ def _safe(name):
 
 
 def _show(path):
-    rel = os.path.relpath(path)
+    try:
+        rel = os.path.relpath(path)
+    except ValueError:              # Windows: path on another drive than the current directory
+        return path
     return path if rel.startswith('..') else rel
 
 
