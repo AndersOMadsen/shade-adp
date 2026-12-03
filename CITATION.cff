@@ -1,0 +1,42 @@
+cff-version: 1.2.0
+message: "If you use SHADE, please cite the papers below."
+title: "shade-adp: anisotropic displacement parameters for hydrogen atoms (SHADE)"
+type: software
+authors:
+  - family-names: Madsen
+    given-names: Anders Østergaard
+license: MIT
+repository-code: "https://github.com/AndersOMadsen/shade-adp"
+url: "https://andersomadsen.github.io/shade-adp/"
+preferred-citation:
+  type: article
+  authors:
+    - family-names: Munshi
+      given-names: Parthapratim
+    - family-names: Madsen
+      given-names: Anders Østergaard
+    - family-names: Spackman
+      given-names: Mark A.
+    - family-names: Larsen
+      given-names: Sine
+    - family-names: Destro
+      given-names: Riccardo
+  title: "Estimated H-atom anisotropic displacement parameters: a comparison between different methods and with neutron diffraction results"
+  journal: "Acta Crystallographica Section A"
+  volume: 64
+  start: 465
+  end: 475
+  year: 2008
+  doi: "10.1107/S010876730801341X"
+references:
+  - type: article
+    authors:
+      - family-names: Madsen
+        given-names: Anders Østergaard
+    title: "SHADE web server for estimation of hydrogen anisotropic displacement parameters"
+    journal: "Journal of Applied Crystallography"
+    volume: 39
+    start: 757
+    end: 758
+    year: 2006
+    doi: "10.1107/S0021889806026379"

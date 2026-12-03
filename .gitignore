@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+web/dist/
+*_shade.cif
+*_shade_internal.cif
+*_shade_mopro.txt
+*_shade_tls.txt
+.DS_Store
