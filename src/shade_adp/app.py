@@ -180,9 +180,13 @@ def _results(res, stem):
 
 def main(cif_text=None, cif_name='structure.cif'):
     st.set_page_config(page_title='SHADE – hydrogen ADPs', layout='wide')
-    st.title('SHADE')
-    st.markdown('Anisotropic displacement parameters for **hydrogen atoms**, from a rigid-body '
-                'analysis of the other atoms plus internal H-atom motion.')
+    head, pic = st.columns([3, 2], vertical_alignment='center')
+    head.title('SHADE')
+    head.markdown('Anisotropic displacement parameters for **hydrogen atoms**, from a rigid-body '
+                  'analysis of the other atoms plus internal H-atom motion.')
+    logo = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets', 'shade.png')
+    if os.path.exists(logo):
+        pic.image(logo, width=320)
     if IN_BROWSER:
         st.info('This app runs entirely in your web browser. Your CIF is **not uploaded** '
                 'anywhere; it never leaves your computer.')

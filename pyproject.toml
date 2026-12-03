@@ -39,7 +39,7 @@ version = {attr = "shade_adp._version.__version__"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-shade_adp = ["examples/*.cif"]
+shade_adp = ["examples/*.cif", "assets/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

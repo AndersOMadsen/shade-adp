@@ -74,7 +74,7 @@ def main():
     if os.path.isdir(DIST):
         shutil.rmtree(DIST)
     files = {}
-    for sub, ext in (('', '.py'), ('examples', '.py'), ('examples', '.cif')):
+    for sub, ext in (('', '.py'), ('examples', '.py'), ('examples', '.cif'), ('assets', '.png')):
         src = os.path.join(PKG, sub)
         os.makedirs(os.path.join(DIST, 'app', 'shade_adp', sub), exist_ok=True)
         for fn in sorted(os.listdir(src)):

@@ -1,5 +1,7 @@
 # shade-adp
 
+<img src="src/shade_adp/assets/shade.png" alt="SHADE" width="400" align="right">
+
 SHADE estimates **anisotropic displacement parameters (ADPs) for hydrogen atoms** in
 crystal structures determined by X-ray diffraction. It combines
 
