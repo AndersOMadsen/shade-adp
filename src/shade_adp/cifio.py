@@ -14,6 +14,7 @@ import numpy as np
 
 from .cifparse import CifDocument, CifSyntaxError
 from .errors import ShadeError
+from .internal import harmonic_msd
 
 ELEMENTS = ['H', 'He', 'Li', 'Be', 'B', 'C', 'N', 'O', 'F', 'Ne', 'Na', 'Mg', 'Al', 'Si', 'P',
             'S', 'Cl', 'Ar', 'K', 'Ca', 'Sc', 'Ti', 'V', 'Cr', 'Mn', 'Fe', 'Co', 'Ni', 'Cu', 'Zn',
@@ -28,6 +29,21 @@ U_KEYS = ('_atom_site_aniso_U_11', '_atom_site_aniso_U_22', '_atom_site_aniso_U_
 CELL_KEYS = ('_cell_length_a', '_cell_length_b', '_cell_length_c',
              '_cell_angle_alpha', '_cell_angle_beta', '_cell_angle_gamma')
 SYMOP_KEYS = ('_space_group_symop_operation_xyz', '_symmetry_equiv_pos_as_xyz')
+
+# SHADE3: internal U tensors as extra columns of the aniso loop (crystal frame, Å²)
+UINT_KEYS = ('_atom_site_internal_U_11', '_atom_site_internal_U_22', '_atom_site_internal_U_33',
+             '_atom_site_internal_U_12', '_atom_site_internal_U_13', '_atom_site_internal_U_23')
+
+# SHADE3: internal MSDs of single H atoms (bond, out-of-plane, in-plane).
+#   New tags: the values mean what the tags say; units from _shade_internal_msd_units.
+MSD_TAGS = ('_shade_internal_msd_label', '_shade_internal_msd_bond',
+            '_shade_internal_msd_out_of_plane', '_shade_internal_msd_in_plane')
+#   Tags of the SHADE3 server.  The server used the 2nd column (named in_plane) as the
+#   out-of-plane MSD and the 3rd (named out_of_plane) as in-plane, and its users' CIFs follow
+#   that (e.g. CH1a entered as 0.0047 0.0232 0.0146): read in that order, so old CIFs give
+#   the same result.  Values > 1 are frequencies in cm^-1.
+LEGACY_MSD_TAGS = ('_atom_site_internal_mode_label', '_atom_site_msd_bond_direction',
+                   '_atom_site_msd_in_plane', '_atom_site_msd_out_of_plane')
 
 
 def parse_su(text) -> Tuple[float, float]:
@@ -92,6 +108,14 @@ class Structure:
     riding_requested: bool = False
     rigid_bodies: str = 'molecules'
     unit_weights: bool = True
+    # SHADE3 input
+    user_msds: Dict[int, List[float]] = field(default_factory=dict)  # H index -> [bond, oop, inplane] Å²
+    u_int6: List[Optional[np.ndarray]] = field(default_factory=list)  # internal U, crystal frame
+    subtract_internal: bool = True       # subtract internal U from non-H ADPs before the TLS fit
+
+    @property
+    def has_internal_tensors(self):
+        return any(u is not None for u in self.u_int6)
 
     @property
     def n(self):
@@ -235,6 +259,10 @@ def structure_from_block(b, block_name: str, warnings: List[str]) -> Structure:
                 g.update(axis_atom3=ax_n[2], axis_atom4=ax_n[3], axis_atom5=ax_n[4])
             args.append(g)
 
+    u_int6 = _internal_tensors(b, idx, labels)
+    user_msds = _user_msds(b, idx, labels, elements, temperature, warnings)
+    subtract = not ('_shade_no_int_non-h' in b and _yes(b['_shade_no_int_non-H']))
+
     riding = '_shade_use_riding_approximation' in b and _yes(b['_shade_use_riding_approximation'])
     rigid = 'molecules'
     if '_shade_rigid_body_model' in b and str(b['_shade_rigid_body_model']).strip().lower() == 'single':
@@ -246,4 +274,72 @@ def structure_from_block(b, block_name: str, warnings: List[str]) -> Structure:
     return Structure(block_name=block_name, cell=cell, temperature=temperature, labels=labels,
                      names=names, elements=elements, frac=frac, uiso=uiso, u6=u6, su6=su6,
                      symops=symops, args=args, riding_requested=riding, rigid_bodies=rigid,
-                     unit_weights=unit_w)
+                     unit_weights=unit_w, user_msds=user_msds, u_int6=u_int6,
+                     subtract_internal=subtract)
+
+
+def _internal_tensors(b, idx, labels) -> List[Optional[np.ndarray]]:
+    """Internal U tensors from the _atom_site_internal_U_ij columns, matched by label."""
+    out: List[Optional[np.ndarray]] = [None] * len(labels)
+    present = [k for k in UINT_KEYS if k in b]
+    if not present:
+        return out
+    if len(present) < 6:
+        raise ShadeError('Internal ADPs: the aniso loop has only some of the columns %s.'
+                         % ', '.join(UINT_KEYS))
+    if any(b.loop(k) is not b.loop('_atom_site_aniso_label') for k in UINT_KEYS):
+        raise ShadeError('Internal ADPs: the _atom_site_internal_U_ij items must be columns of '
+                         'the _atom_site_aniso loop.')
+    for j, lab in enumerate(b['_atom_site_aniso_label']):
+        try:
+            out[idx[str(lab)]] = np.array([parse_su(b[k][j])[0] for k in UINT_KEYS])
+        except ValueError:          # '?' or '.': no internal tensor for this atom
+            pass
+    return out
+
+
+def _user_msds(b, idx, labels, elements, temperature, warnings) -> Dict[int, List[float]]:
+    """Internal MSDs of individual H atoms: {atom index: [bond, out-of-plane, in-plane]} in Å²."""
+    if MSD_TAGS[0] in b:
+        tags, legacy = MSD_TAGS, False
+    elif LEGACY_MSD_TAGS[0] in b:
+        tags, legacy = LEGACY_MSD_TAGS, True
+    else:
+        return {}
+    for t in tags[1:]:
+        if t not in b:
+            raise ShadeError('Internal MSDs: %s is missing.' % t)
+    units = str(b.get('_shade_internal_msd_units', 'A^2')).strip().lower()
+    if not legacy and units not in ('a^2', 'a2', 'cm-1', 'cm^-1'):
+        raise ShadeError("_shade_internal_msd_units must be 'A^2' or 'cm-1', not %r." % units)
+    freq_units = not legacy and units.startswith('cm')
+
+    out: Dict[int, List[float]] = {}
+    converted = []
+    for j, lab in enumerate(b[tags[0]]):
+        lab = str(lab)
+        if lab not in idx:
+            raise ShadeError('Internal MSDs given for %s, which is not in the _atom_site loop.' % lab)
+        i = idx[lab]
+        if elements[i] != 'H':
+            raise ShadeError('Internal MSDs given for %s, which is not an H atom.' % lab)
+        vals = []
+        for t in tags[1:]:
+            try:
+                v = parse_su(b[t][j])[0]
+            except ValueError:
+                raise ShadeError('Internal MSDs of %s: %s is not a number.' % (lab, t))
+            if freq_units or (legacy and v > 1.0):
+                if temperature is None:
+                    raise ShadeError('Internal motion of %s is given as frequencies; converting them '
+                                     'needs _diffrn_ambient_temperature.' % lab)
+                converted.append('%s %g cm-1 -> %.5f' % (lab, v, harmonic_msd(v, temperature)))
+                v = harmonic_msd(v, temperature)
+            elif v <= 0:
+                raise ShadeError('Internal MSDs of %s must be positive.' % lab)
+            vals.append(v)
+        out[i] = vals
+    if converted:
+        warnings.append('Internal H motion given as frequencies, converted to MSDs (Å², harmonic, '
+                        'reduced mass 1 amu, T = %g K): %s' % (temperature, '; '.join(converted)))
+    return out

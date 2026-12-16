@@ -1,0 +1,38 @@
+data_hcn
+_diffrn_ambient_temperature 100
+_cell_length_a 4.85
+_cell_length_b 4.34
+_cell_length_c 4.13
+_cell_angle_alpha 90
+_cell_angle_beta 90
+_cell_angle_gamma 90
+loop_
+_space_group_symop_operation_xyz
+x,y,z
+x,y,-z
+-x,y,z
+-x,y,-z
+x+1/2,y+1/2,z+1/2
+x+1/2,y+1/2,-z+1/2
+-x+1/2,y+1/2,z+1/2
+-x+1/2,y+1/2,-z+1/2
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_U_iso_or_equiv
+H1 H 0 0.0 0 0.03
+C1 C 0 0.2461 0 0.03
+N1 N 0 0.5124 0 0.03
+loop_
+_atom_site_aniso_label
+_atom_site_aniso_U_11
+_atom_site_aniso_U_22
+_atom_site_aniso_U_33
+_atom_site_aniso_U_12
+_atom_site_aniso_U_13
+_atom_site_aniso_U_23
+C1 0.025 0.015 0.025 0 0 0
+N1 0.030 0.017 0.028 0 0 0

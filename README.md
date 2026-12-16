@@ -13,6 +13,10 @@ crystal structures determined by X-ray diffraction. It combines
 
 Molecules too small for a TLS fit (water, small ions) use the riding model.
 
+**SHADE3** replaces the library by the internal motion of your own compound: from a
+periodic DFT frequency calculation with CRYSTAL, from a neutron structure of the same
+compound, or from values you give in the CIF (see [SHADE3](#shade3-internal-motion-of-your-own-compound)).
+
 This package is the stand-alone successor of the SHADE web server (shade.ki.ku.dk).
 
 **Use it in your browser, no installation:** <https://andersomadsen.github.io/shade-adp/>
@@ -67,6 +71,10 @@ opens the SHADE app in your web browser (running locally). Upload a CIF — or p
 the example structures — choose options in the sidebar, and download the results. It is
 the same app as the in-browser version above.
 
+Choose **SHADE3: CRYSTAL frequency calculation** at the top for the CRYSTAL route: upload
+the CIF and the app offers the CRYSTAL input for it; upload the CRYSTAL output as well and
+it computes the internal ADPs and runs SHADE3 in one go.
+
 ## Use from Python
 
 ```python
@@ -80,7 +88,18 @@ open("structure_shade.cif", "w").write(result.total_cif)
 `result` also holds `internal_cif`, `mopro`, `tls_report`, `h_atoms` (type, internal
 MSDs, U for each H) and `bodies` (TLS R per rigid body). Options: `block=`,
 `library=` (dict or JSON file), `rigid_bodies="single"`, `riding=True`,
-`unit_weights=False`.
+`unit_weights=False`, `internal="add"` (SHADE3 input: do not subtract the internal ADPs
+from the non-H atoms).
+
+```python
+from shade_adp import crystal, crystal_input, extract
+
+deck = crystal_input.crystal_input("structure.cif").text           # CRYSTAL input
+internal = crystal.internal_from_crystal("structure.out", "structure.cif")
+result = shade_adp.run(internal.cif)                                 # SHADE3
+neutron = extract.extract("neutron.cif", target="structure.cif")     # neutron route
+result = shade_adp.run(neutron.cif)
+```
 
 ## Input and control items
 
@@ -98,6 +117,77 @@ including H, and anisotropic ADPs of the non-H atoms. Items understood in the CI
   _segmented_tls_atoms_in_segment
   'C2 C1' 'F1 F2 F3'
   ```
+
+## SHADE3: internal motion of your own compound
+
+SHADE3 (Madsen & Hoser 2014) keeps the TLS analysis but takes the internal motion from
+your compound instead of the library. When internal ADPs are given for the non-H atoms,
+they are subtracted from the observed ADPs before the TLS fit, so that the TLS model
+describes only the rigid-body motion, and the internal motion of each H atom is added to
+the TLS motion at its position. There are three routes.
+
+### 1. Periodic DFT with CRYSTAL
+
+```
+shade-adp crystal-input structure.cif               # writes structure.d12
+crystal < structure.d12 > structure.out             # CRYSTAL23 or CRYSTAL17
+shade-adp crystal structure.out structure.cif --run
+```
+
+`crystal-input` writes a CRYSTAL input that optimises the atomic positions with the cell
+fixed at the experimental one, then computes the frequencies at the Γ point
+(B3LYP-D3 / pob-TZVP-rev2 by default; `--functional`, `--basis`, `--shrink`,
+`--crystal 17`). CRYSTAL is given the space-group number, so a CIF in another setting
+(P2₁/n, I2/a, Pna2₁ in another axis order, a shifted origin, R on rhombohedral axes, …)
+is transformed to CRYSTAL's setting first; the report says how. Partial occupancy is
+not supported.
+
+`crystal` reads the frequencies and normal modes, removes the lowest modes as rigid-body
+motion (6 per molecule in the cell, 5 for a linear molecule, 3 for a single-atom ion;
+`--cut-modes N` or `--cutoff CM-1` to choose otherwise), and computes the internal ADP of
+each atom at the temperature of the CIF (`-T` to change). The atoms of the calculation are
+matched to those of your CIF whatever the setting, origin, atom order or labels. It writes
+`structure_internal.cif` (your CIF plus `_atom_site_internal_U_ij` columns), and with
+`--run` also runs SHADE on it.
+
+The CRYSTAL keywords and the space-group convention were checked with CRYSTAL23 (all 230
+space groups, and a complete run for HCN, which is included as an example with its
+output). CRYSTAL17 has not been tested.
+
+### 2. A neutron structure of the same compound
+
+```
+shade-adp extract neutron.cif --to structure.cif --run
+```
+
+A TLS fit to the neutron ADPs of the non-H atoms gives the rigid-body part of the
+neutron H-atom ADPs; the rest is the internal motion. With `--to`, this is transferred
+atom by atom to your X-ray structure (same compound and phase; matched by position, in
+any setting) as internal mean-square displacements along the bond, out of plane and in
+plane. Without `--to`, or in addition, the type averages are written as a library
+(`--library-out lib.json`) that can be used for related compounds with
+`shade-adp other.cif --library lib.json`. The temperatures of the two experiments should
+be similar, in particular for methyl groups.
+
+### 3. Values in the CIF
+
+Internal mean-square displacements of single H atoms (Å², or wavenumbers with
+`_shade_internal_msd_units cm-1`), replacing the library for those atoms:
+
+```
+loop_
+_shade_internal_msd_label
+_shade_internal_msd_bond
+_shade_internal_msd_out_of_plane
+_shade_internal_msd_in_plane
+H1  0.0050 0.0150 0.0145
+```
+
+or full internal ADP tensors as extra columns of the `_atom_site_aniso` loop
+(`_atom_site_internal_U_11` … `_U_23`, `?` for none), as `shade-adp crystal` writes them.
+`_shade_no_int_non-H yes` (command line `--no-subtract`) fits the TLS model to the
+observed non-H ADPs without subtracting the internal part. The CIF items of the old SHADE3
+server are also read.
 
 ## How well does it work?
 
@@ -123,6 +213,10 @@ did worse.
   anisotropic displacement parameters: a comparison between different methods and with
   neutron diffraction results. *Acta Cryst.* A**64**, 465–475.
   doi:[10.1107/S010876730801341X](https://doi.org/10.1107/S010876730801341X)
+- for SHADE3: A. Ø. Madsen & A. A. Hoser (2014). SHADE3 server: a streamlined approach to
+  estimate H-atom anisotropic displacement parameters using periodic *ab initio*
+  calculations or experimental information. *J. Appl. Cryst.* **47**, 2100–2104.
+  doi:[10.1107/S1600576714022973](https://doi.org/10.1107/S1600576714022973)
 
 The TLS analysis is an independent implementation of the model published in
 
@@ -138,7 +232,9 @@ The TLS analysis is an independent implementation of the model published in
 `shade_adp/examples/` holds two structures from the
 [Crystallography Open Database](https://www.crystallography.net) (public domain):
 COD 4118219 (*J. Am. Chem. Soc.* (2012) **134**, 11196) and COD 2225587
-(*Acta Cryst.* (2010) E**66**, o844).
+(*Acta Cryst.* (2010) E**66**, o844). For SHADE3, `hcn.cif` (a test structure with
+idealised positions, given in the non-standard setting I m 2 m) comes with the output of
+a CRYSTAL23 frequency calculation, `hcn_crystal23.out`.
 
 ## Development
 

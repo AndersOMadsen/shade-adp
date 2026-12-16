@@ -40,3 +40,16 @@ references:
     end: 758
     year: 2006
     doi: "10.1107/S0021889806026379"
+  - type: article
+    authors:
+      - family-names: Madsen
+        given-names: Anders Østergaard
+      - family-names: Hoser
+        given-names: Anna A.
+    title: "SHADE3 server: a streamlined approach to estimate H-atom anisotropic displacement parameters using periodic ab initio calculations or experimental information"
+    journal: "Journal of Applied Crystallography"
+    volume: 47
+    start: 2100
+    end: 2104
+    year: 2014
+    doi: "10.1107/S1600576714022973"

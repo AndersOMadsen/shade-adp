@@ -40,6 +40,10 @@ class HAtom:
     u_total: List[float]        # U11 U22 U33 U12 U13 U23, crystal frame (Å²)
     u_internal: List[float]
     note: str = ''
+    source: str = 'library'     # internal motion from: 'library', 'user MSDs' or 'internal U'
+    u_external: List[float] = field(default_factory=list)   # rigid-body (TLS) or riding part
+    frame: List[List[float]] = field(default_factory=list)  # local frame (rows: bond, oop,
+                                                            # in-plane), Cartesian CIF frame
 
 
 @dataclass
@@ -66,10 +70,11 @@ class ShadeResult:
     bodies: List[RigidBody]
     warnings: List[str] = field(default_factory=list)
     library_name: str = 'SHADE2'
+    method: str = 'SHADE2'      # 'SHADE2', 'SHADE3' (internal U subtracted) or 'SHADE2.5' (not)
 
     def summary(self) -> str:
-        lines = ['SHADE (shade-adp %s) -- data block %s -- library %s'
-                 % (__version__, self.block, self.library_name), '']
+        lines = ['SHADE (shade-adp %s) -- data block %s -- %s'
+                 % (__version__, self.block, _method_text(self.method, self.library_name)), '']
         if self.bodies:
             lines.append('Rigid bodies (one per molecule, completed by symmetry):')
             for b in self.bodies:
@@ -89,21 +94,32 @@ class ShadeResult:
                     lines.append('      note: ' + b.note)
             lines.append('')
         lines.append('Internal mean-square displacements (Å²) used for each H atom:')
-        lines.append('%-8s %-8s %-6s %-9s %-6s %4s %8s %8s %8s' % ('H atom', 'bound to', 'type', 'plane',
-                                                                   'model', 'body', 'bond', 'oop', 'inplane'))
+        lines.append('%-8s %-8s %-6s %-9s %-6s %4s %8s %8s %8s  %s' % ('H atom', 'bound to', 'type', 'plane',
+                                                                       'model', 'body', 'bond', 'oop',
+                                                                       'inplane', 'source'))
         for h in self.h_atoms:
-            lines.append('%-8s %-8s %-6s %-9s %-6s %4s %8.4f %8.4f %8.4f%s'
+            lines.append('%-8s %-8s %-6s %-9s %-6s %4s %8.4f %8.4f %8.4f  %s%s'
                          % (h.label, h.bound, h.htype, h.plane_atom, h.model,
                             h.body if h.body is not None else '-',
-                            h.msds[0], h.msds[1], h.msds[2], ('   ' + h.note) if h.note else ''))
+                            h.msds[0], h.msds[1], h.msds[2], h.source,
+                            ('   ' + h.note) if h.note else ''))
         if self.warnings:
             lines.append('')
             lines.extend('Warning: ' + w for w in self.warnings)
         return '\n'.join(lines) + '\n'
 
 
+def _method_text(method, library_name):
+    if method == 'SHADE3':
+        return 'SHADE3: internal ADPs supplied, subtracted from the non-H ADPs before the TLS fit'
+    if method == 'SHADE2.5':
+        return 'SHADE3 input without subtraction from the non-H ADPs (SHADE2.5)'
+    return 'library %s' % library_name
+
+
 def _tls_input(st, rigid_bodies):
     atoms = []
+    subtract = st.has_internal_tensors and st.subtract_internal
     for i in range(st.n):
         x, y, z = (float(v) for v in st.frac[i])
         if st.is_h(i):
@@ -114,8 +130,11 @@ def _tls_input(st, rigid_bodies):
                               uij=[0.02, 0.0, 0.0, 0.0, 0.0, 0.0], esd=[0.0] * 6))
         else:
             esd = [float(v) for v in st.su6[i]]
+            u = st.u6[i]
+            if subtract and st.u_int6[i] is not None:
+                u = u - st.u_int6[i]          # external (rigid-body) part only
             atoms.append(dict(name=st.names[i], label=st.labels[i], x=x, y=y, z=z,
-                              uij=[float(v) for v in st.u6[i]], esd=esd))
+                              uij=[float(v) for v in u], esd=esd))
     data = dict(title='SHADE job %s' % st.block_name,
                 temperature=st.temperature if st.temperature is not None else 296.0,
                 cell=dict(zip(('a', 'b', 'c', 'alpha', 'beta', 'gamma'), st.cell)),
@@ -128,7 +147,7 @@ def _tls_input(st, rigid_bodies):
 
 def run(source, block: Optional[str] = None, library: Union[None, str, dict] = None,
         rigid_bodies: Optional[str] = None, riding: Optional[bool] = None,
-        unit_weights: Optional[bool] = None) -> ShadeResult:
+        unit_weights: Optional[bool] = None, internal: Optional[str] = None) -> ShadeResult:
     """
     Estimate anisotropic H-atom ADPs for one CIF data block.
 
@@ -142,6 +161,10 @@ def run(source, block: Optional[str] = None, library: Union[None, str, dict] = N
                   _shade_use_riding_approximation)
     unit_weights  False: weight the TLS fit by the s.u. of the ADPs (default True, unit
                   weights; overrides _shade_tls_weights)
+    internal      only for CIFs with internal ADPs (_atom_site_internal_U_ij, SHADE3):
+                  'subtract' (default) subtracts them from the non-H ADPs before the TLS
+                  fit; 'add' fits TLS to the observed ADPs and only adds the internal part
+                  to the H atoms (SHADE2.5); overrides _shade_no_int_non-H
     """
     warns: List[str] = []
     cf, blk = read_cif(source, block)
@@ -154,6 +177,24 @@ def run(source, block: Optional[str] = None, library: Union[None, str, dict] = N
         st.riding_requested = riding
     if unit_weights is not None:
         st.unit_weights = unit_weights
+    if internal is not None:
+        if internal not in ('subtract', 'add'):
+            raise ShadeError("internal must be 'subtract' or 'add'")
+        st.subtract_internal = internal == 'subtract'
+    tensors = st.has_internal_tensors
+    subtract = tensors and st.subtract_internal
+    method = ('SHADE3' if subtract else 'SHADE2.5') if tensors else 'SHADE2'
+    if tensors:
+        missing = [st.labels[i] for i in range(st.n)
+                   if not st.is_h(i) and st.u6[i] is not None and st.u_int6[i] is None]
+        if missing and subtract:
+            warns.append('No internal ADPs for the non-H atoms %s: their observed ADPs enter the '
+                         'TLS fit unchanged.' % ', '.join(missing))
+        missing_h = [st.labels[i] for i in range(st.n)
+                     if st.is_h(i) and st.u_int6[i] is None and i not in st.user_msds]
+        if missing_h:
+            warns.append('No internal ADPs for the H atoms %s: library values used.'
+                         % ', '.join(missing_h))
     lib = load_library(library)
     lib_name = 'SHADE2' if library is None else (library if isinstance(library, str) else 'custom')
 
@@ -199,7 +240,10 @@ def run(source, block: Optional[str] = None, library: Union[None, str, dict] = N
 
     def cart_of_atom(i):
         if st.u6[i] is not None:
-            return cif_to_cart(st.u6[i], N)
+            u = st.u6[i]
+            if subtract and st.u_int6[i] is not None:
+                u = u - st.u_int6[i]          # the H atom rides on the external motion only
+            return cif_to_cart(u, N)
         if st.uiso[i] is not None:
             return st.uiso[i] * np.eye(3)
         return None
@@ -212,13 +256,22 @@ def run(source, block: Optional[str] = None, library: Union[None, str, dict] = N
         if env is None:
             warns.append('H atom %s: no non-H atom found; skipped.' % st.labels[i])
             continue
-        msds = lib.get(env.htype)
-        if msds is None:
-            unknown_types.add(env.htype)
-            msds = DEFAULT_MSDS
         F = local_frame(st.frac[i], env, O)
-        Uint_c = sum(m * np.outer(v, v) for m, v in zip(msds, F))
-        u_int = to_cryst(Uint_c)
+        if st.u_int6 and st.u_int6[i] is not None:          # full internal tensor (SHADE3)
+            source = 'internal U'
+            u_int = np.asarray(st.u_int6[i], float)
+            Uint_c = cif_to_cart(u_int, N)
+            msds = [float(v @ Uint_c @ v) for v in F]       # its MSDs along the local frame
+        else:
+            if i in st.user_msds:                           # user-supplied MSDs (SHADE3)
+                source, msds = 'user MSDs', st.user_msds[i]
+            else:
+                source, msds = 'library', lib.get(env.htype)
+                if msds is None:
+                    unknown_types.add(env.htype)
+                    msds = DEFAULT_MSDS
+            Uint_c = sum(m * np.outer(v, v) for m, v in zip(msds, F))
+            u_int = to_cryst(Uint_c)
 
         if H in ucalc:
             model, u_ext = 'TLS', ucalc[H]
@@ -239,7 +292,9 @@ def run(source, block: Optional[str] = None, library: Union[None, str, dict] = N
                              plane_atom=name_to_label.get(env.plane_label, env.plane_label),
                              msds=[float(m) for m in msds], model=model, body=body_of.get(H),
                              u_total=[float(v) for v in u_tot], u_internal=[float(v) for v in u_int],
-                             note=env.note))
+                             note=env.note, source=source,
+                             u_external=[float(v) for v in u_ext],
+                             frame=[[float(x) for x in v] for v in F]))
     for t in sorted(unknown_types):
         warns.append('H type %s is not in the library; default internal MSDs %s Å² used.'
                      % (t, ', '.join('%.3f' % v for v in DEFAULT_MSDS)))
@@ -247,10 +302,15 @@ def run(source, block: Optional[str] = None, library: Union[None, str, dict] = N
         raise ShadeError('No hydrogen atoms found in data block %s.' % blk)
 
     # ---- outputs: the input CIF edited in place ----
-    header = ['H-atom ADPs estimated with shade-adp %s (SHADE, library %s)' % (__version__, lib_name)]
+    if method == 'SHADE2':
+        header = ['H-atom ADPs estimated with shade-adp %s (SHADE, library %s)' % (__version__, lib_name)]
+    else:
+        header = ['H-atom ADPs estimated with shade-adp %s (%s)'
+                  % (__version__, _method_text(method, lib_name))]
     total_cif = edited_cif(cf, blk, total, header)
     internal_cif = edited_cif(cf, blk, internal, header + ['Internal H-atom contributions only'])
     return ShadeResult(block=blk,
                        total_cif=total_cif, internal_cif=internal_cif,
                        mopro=mopro_text(st.labels, total), tls_report=tls_report,
-                       h_atoms=h_atoms, bodies=bodies, warnings=warns, library_name=lib_name)
+                       h_atoms=h_atoms, bodies=bodies, warnings=warns, library_name=lib_name,
+                       method=method)

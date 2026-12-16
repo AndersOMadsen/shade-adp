@@ -10,8 +10,9 @@ shade_adp source files into the browser's virtual file system.  All computation 
 the visitor's browser; the CIF is never sent anywhere.  dist/ can be published as is,
 e.g. on GitHub Pages.
 
-selftest.html runs SHADE on the example structure COD 4118219 automatically (for
-checking a build).
+selftest.html runs SHADE on the example structure COD 4118219 automatically, and
+selftest3.html runs SHADE3 on the HCN example with its CRYSTAL23 output (for checking a
+build).
 """
 
 import json
@@ -32,6 +33,18 @@ from shade_adp.app import main
 if 'cif_text' not in st.session_state:
     st.session_state['cif_text'] = open('selftest.cif').read()
     st.session_state['cif_name'] = 'selftest.cif'
+main()
+'''
+
+SELFTEST3_ENTRY = '''import streamlit as st
+from shade_adp import examples
+from shade_adp.app import SHADE3, main
+
+if 'cif_text' not in st.session_state:
+    st.session_state['mode'] = SHADE3
+    st.session_state['cif_text'] = examples.text('hcn')
+    st.session_state['cif_name'] = 'hcn.cif'
+    st.session_state['crystal_text'] = examples.crystal_text('hcn')
 main()
 '''
 
@@ -74,7 +87,8 @@ def main():
     if os.path.isdir(DIST):
         shutil.rmtree(DIST)
     files = {}
-    for sub, ext in (('', '.py'), ('examples', '.py'), ('examples', '.cif'), ('assets', '.png')):
+    for sub, ext in (('', '.py'), ('examples', '.py'), ('examples', '.cif'), ('examples', '.out'),
+                     ('assets', '.png')):
         src = os.path.join(PKG, sub)
         os.makedirs(os.path.join(DIST, 'app', 'shade_adp', sub), exist_ok=True)
         for fn in sorted(os.listdir(src)):
@@ -86,13 +100,17 @@ def main():
         fh.write(ENTRY)
     with open(os.path.join(DIST, 'app', 'selftest_app.py'), 'w') as fh:
         fh.write(SELFTEST_ENTRY)
+    with open(os.path.join(DIST, 'app', 'selftest3_app.py'), 'w') as fh:
+        fh.write(SELFTEST3_ENTRY)
     shutil.copy(os.path.join(PKG, 'examples', 'cod_4118219.cif'), os.path.join(DIST, 'app', 'selftest.cif'))
 
     main_files = dict(files, **{'streamlit_app.py': {'url': './app/streamlit_app.py'}})
     test_files = dict(files, **{'selftest_app.py': {'url': './app/selftest_app.py'},
                                 'selftest.cif': {'url': './app/selftest.cif'}})
+    test3_files = dict(files, **{'selftest3_app.py': {'url': './app/selftest3_app.py'}})
     for name, entry, fl in (('index.html', 'streamlit_app.py', main_files),
-                            ('selftest.html', 'selftest_app.py', test_files)):
+                            ('selftest.html', 'selftest_app.py', test_files),
+                            ('selftest3.html', 'selftest3_app.py', test3_files)):
         with open(os.path.join(DIST, name), 'w') as fh:
             fh.write(PAGE.format(ver=STLITE_VERSION, entry=entry, files=json.dumps(fl, indent=10)))
     print('Built %s (%d package files, stlite %s)' % (DIST, len(files), STLITE_VERSION))

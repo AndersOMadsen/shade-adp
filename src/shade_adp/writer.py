@@ -5,6 +5,7 @@ and MoPro FIXUIJ lines.
 Only these entries change: the ADP type of the H atoms in the atom_site loop becomes
 'Uani', existing H rows of the aniso loop get new U values, and rows for the other H
 atoms are appended to the aniso loop.  A comment line is inserted before the data block.
+SHADE3 input marks atoms with the ADP type 'Uint'; that becomes 'Uani' too.
 Everything else in the file is kept as it was.
 """
 
@@ -29,7 +30,8 @@ def edited_cif(doc: CifDocument, block_name: str, values: Dict[str, Sequence[flo
         lp = blk.loop(key)
         if lp is site:
             for lab, tok in zip(labels, lp.column(key)):
-                if lab in values and tok.text != 'Uani':
+                # 'Uint' (SHADE3 input marker) is not a valid CIF ADP type: Uani for all
+                if (lab in values or tok.text.lower() == 'uint') and tok.text != 'Uani':
                     ed.replace(tok, 'Uani')
             break
 

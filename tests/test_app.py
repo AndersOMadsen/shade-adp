@@ -71,3 +71,58 @@ def test_example_picker_runs_example():
     at.selectbox(key='example').set_value('cod_2225587').run()
     assert not at.exception
     assert '2 rigid bodies' in at.success[0].value
+
+
+# ---------------------------------------------------------------- SHADE3 (CRYSTAL) mode
+
+from shade_adp.app import SHADE3  # noqa: E402
+
+
+def _shade3_app(cif_text=None, crystal_text=None, name='hcn.cif'):
+    at = AppTest.from_file(ENTRY, default_timeout=120)
+    at.session_state['mode'] = SHADE3
+    if cif_text is not None:
+        at.session_state['cif_text'] = cif_text
+        at.session_state['cif_name'] = name
+    if crystal_text is not None:
+        at.session_state['crystal_text'] = crystal_text
+    return at.run()
+
+
+def test_shade3_start_page_offers_the_crystal_example_first():
+    at = _shade3_app()
+    assert not at.exception
+    assert at.selectbox(key='example3').options[1].startswith('HCN')
+    assert any('CRYSTAL input' in e.markdown[0].value for e in at.expander if e.markdown)
+
+
+def test_shade3_crystal_output_to_h_adps():
+    at = _shade3_app(examples.text('hcn'), examples.crystal_text('hcn'))
+    assert not at.exception, at.exception
+    assert '1 H atoms' in at.success[0].value
+    assert 'internal ADPs from CRYSTAL at 100 K, 5 lowest modes removed' in at.caption[0].value
+    h = at.dataframe[-1].value
+    assert list(h['Internal motion from']) == ['internal U']
+    assert abs(h['MSD bond'][0] - 0.0054) < 2e-4
+    assert any('CRYSTAL23' in c.value for c in at.code)
+
+
+def test_shade3_options_change_the_cut():
+    at = _shade3_app(examples.text('hcn'), examples.crystal_text('hcn'))
+    at.radio(key='cut').set_value('a given number').run()
+    assert not at.exception
+    assert '6 lowest modes removed' in at.caption[0].value       # warned: 5 external modes
+    assert any('CRYSTAL:' in w.value for w in at.warning)
+
+
+def test_shade3_without_output_offers_the_crystal_input():
+    at = _shade3_app(examples.text('cod_4118219'), name='cod_4118219.cif')
+    assert not at.exception
+    assert 'upload the output' in at.info[-1].value
+    assert any('FREQCALC' in c.value and 'BASISSET' in c.value for c in at.code)
+
+
+def test_shade3_output_of_another_structure_is_an_error():
+    at = _shade3_app(examples.text('cod_4118219'), examples.crystal_text('hcn'), 'cod_4118219.cif')
+    assert not at.exception
+    assert at.error
